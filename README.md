@@ -64,6 +64,7 @@ Sheep, Dog 'n' Wolf: Rewooled is an open-source, multiplatform reimplementation 
    **Screen Percentage:** adjustable from 25% to 200%.
    **MSAA:** Anti-aliasing up to 8x.
 * **Original Game Bug-fixes and enhancements:** Original game bugs were fixed such as issues when running above 30 FPS, bugs making the infamous level 10 boss excessively difficult (the boss was also lightly enhanced to make the fight more fair), PC brightness color issues
+* **Saves moved to files instead of Windows registry:** The original PC game used the Windows registry to store savegames, Rewooled moves them to `%APPDATA%\Infogrames\Sheep, Dog'n Wolf DX7` on Windows for ease of backup
 * **Level Skip:** The Rewooled launcher offers an advanced option to skip to specific levels for speedrunners and experienced players.
 
 ### Known Issues
@@ -73,6 +74,16 @@ Rewooled is under active development and while the game is stable and fully comp
 * The credits video playing after the ending in-game cut-scene currently does not play due to the incompatibility of the video codec on modern Windows systems. The credits video can be viewed [here (PS1 version longplay)](https://youtu.be/zzIHgx7o3xk?si=mJmqCSH6ub6nN3SM&t=12506) until a fix for this issue is found.
 * If your game installation has custom input overrides (e.g. Xidi's dinput8.dll), it prevents Rewooled's controller implementation from working. Therefore, remove any custom modifications to your game installation before using Rewooled.
 * PSX version game file support is highly experimental and there are bugs
+* Original PC game saves work but need to be manually copied from Windows registry:
+   1. Open the SdwSaves key under "Computer\HKEY_CURRENT_USER\SOFTWARE\Classes\VirtualStore\MACHINE\SOFTWARE\WOW6432Node\Infogrames\Sheep, Dog'n Wolf DX7\Progress"
+   2. Export the key to a .REG file
+   3. Open the exported .reg file in a text editor like Notepad++
+   4. Copy the values after "SdwSaves"=hex: and until the next new line
+   5. Paste it into a new text file/tab and find and replace all the ", " and new line together with a single space (simply highlighting them in Notepad++ and doing a find & replace is enough)
+   6. Replace all , with a single space
+   7. If you already have Rewooled saves, make a backup copy of then open "%APPDATA%\Infogrames\Sheep, Dog'n Wolf DX7\Progress.dat" with a hex editor like HxD
+   8. Copy the block of hex values left at step 6 into the file starting at the third line (starting with SC..) until the end of the file.
+   9. Save the edited file and play Rewooled normally.
 
 ### Nintendo Switch Version
 
