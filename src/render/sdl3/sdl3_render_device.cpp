@@ -1418,7 +1418,7 @@ static void Sdl3_UpdatePresentMode(SDL_GPUDevice *gpu, SDL_Window *window)
  * Present. A frame that ran long is not made up for by short ones after it. */
 static void Sdl3_LimitFrameRate()
 {
-    static Uint64 next = 0;
+    static Uint64 last = 0; /* when the previous frame was let go */
     int fps = g_options.fpsLimit;
     Uint64 interval, now;
 
@@ -1428,11 +1428,12 @@ static void Sdl3_LimitFrameRate()
         fps = 20;
     interval = 1000000000ull / (Uint64)fps;
     now = SDL_GetTicksNS();
-    if (!next || now > next + interval)
-        next = now; /* the first frame, or more than a frame late */
-    next += interval;
-    if (now < next)
-        SDL_DelayPrecise(next - now);
+    if (last && now < last + interval) {
+        SDL_DelayPrecise(last + interval - now);
+        last += interval; /* on the beat, so the rate holds even if a sleep runs a little long */
+    } else {
+        last = now; /* the first frame, or one that took its whole time already: no wait */
+    }
 }
 
 /* the frame into the window (scaled, aspect kept), submitted; then the other frame is drawn into (a flip) */
