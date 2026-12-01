@@ -2680,7 +2680,6 @@ public:
     HRESULT CreateMouseDevice(IDirectInputDevice8A **ppDevice);
     HRESULT CreateJoystickDevice(IDirectInputDevice8A **ppDevice);
     HRESULT CreateKeyboardDevice(IDirectInputDevice8A **ppDevice);
-    void Frame_LimitFps(u32 maxFps);
     float Frame_GetFps();
     void DrawFpsText(s32 line);
     HRESULT SetRenderTargetSurface(IDirectDrawSurface7 *pNewTarget);
@@ -5980,7 +5979,7 @@ public:
     bool IsImmediateTexture(u32 textureIndex);
     void Render_BeginFrame();
     void Render_EndFrame(u8 flush);
-    void Render_Present(u32 maxFps);
+    void Render_Present();
     void Flush();
     D3DApp *renderer;                              // the renderer/device wrapper whose IDirect3DDevice7* lives at +0x28; the batcher reaches D3D only thr
     u32 defaultStateFlags;                         // RenderStateFlags applied by Render_BeginFrame at the start of every frame; initialised to 0x120 = RS

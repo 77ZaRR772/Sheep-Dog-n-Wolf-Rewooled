@@ -654,17 +654,7 @@ HRESULT D3DApp::CreateKeyboardDevice(IDirectInputDevice8A **ppDevice)
     return E_FAIL;
 }
 
-/* busy-waits until the frame has taken at least 1/maxFps s (the game's ~160% CPU), then restarts the
- * timer. The rate is compared as an integer: (u32)(1.0 / elapsed) > maxFps. Never reads `this`. */
-void D3DApp::Frame_LimitFps(u32 maxFps)
-{
-    do {
-        g_limiterElapsedSec = g_limiterTimer.GetElapsed(TIMER_SECONDS);
-    } while ((u32)(1.0 / g_limiterElapsedSec) > maxFps && g_limiterElapsedSec != 0.0);
-    g_limiterTimer.Stop();
-    g_limiterTimer.Start();
-    PerfOverlay_FrameStart(); /* the F3 overlay: the next frame's work starts here */
-}
+
 
 /* 1 / the last frame's time (limiter wait included), 0 before the first frame. No callers: the F3 overlay
  * (src/render/perf_overlay.h) times the frame's parts itself. */

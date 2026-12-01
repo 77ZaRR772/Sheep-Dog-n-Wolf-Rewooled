@@ -139,7 +139,7 @@ void Transition_OutUpdate()
             g_holeFX.UpdateVertices(0);
             g_holeFX.Draw(g_pPolyBin);
             g_pPolyBin->Render_EndFrame(1);
-            g_pPolyBin->Render_Present(60);
+            g_pPolyBin->Render_Present();
             Platform_PumpEvents(); /* 3 s a phase outside the main loop: the window stays responsive */
             now = g_transitionTimer.GetElapsed(TIMER_SECONDS);
         } while (g_holeFX.alpha != 0.0f);
@@ -202,7 +202,7 @@ void Transition_InUpdate()
             g_holeFX.UpdateVertices(0);
             g_holeFX.Draw(g_pPolyBin);
             g_pPolyBin->Render_EndFrame(1);
-            g_pPolyBin->Render_Present(60);
+            g_pPolyBin->Render_Present();
             Platform_PumpEvents(); /* 3 s a phase outside the main loop: the window stays responsive */
             time = 3.0f - (float)g_transitionTimer.GetElapsed(TIMER_SECONDS);
         } while (time >= 0.0f);
