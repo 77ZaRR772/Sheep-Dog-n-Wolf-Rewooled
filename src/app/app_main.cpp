@@ -60,7 +60,7 @@ extern u32 g_gameFlags;
 u16 g_langMask = LANGMASK_ENGLISH; /* App_GetLanguageMask's bit; 1 (English) until Game_Main sets it */
 s8 g_startLevelId = -1;            /* the scene App_InitGameSystems starts (-1: the title scene) */
 u8 g_launcherInputMode = INPUTMODE_KEYBOARD; /* keyboard only, or a joystick is selected */
-u32 g_maxFps = 60;                           /* the frame cap passed to Render_Present */
+//u32 g_maxFps = 60;                           /* the frame cap passed to Render_Present */
 
 Dav g_levelDav = {0};                     /* the loaded level's .DAV */
 u16 g_worldObjCount = 0;
@@ -256,8 +256,8 @@ void Main_Loop(D3DApp *app)
             g_pPolyBin->Render_EndFrame(1);
         }
         /* Rewooled: the FPS Limit row (20..300) is the cap; the game's own, which this takes over from, was a fixed 60 */
-        g_maxFps = (u32)(g_options.fpsLimit <= 0 ? 300 : (g_options.fpsLimit < 20 ? 20 : (g_options.fpsLimit > 300 ? 300 : g_options.fpsLimit)));
-        g_pPolyBin->Render_Present(g_maxFps);
+        //g_maxFps = (u32)(g_options.fpsLimit <= 0 ? 300 : (g_options.fpsLimit < 20 ? 20 : (g_options.fpsLimit > 300 ? 300 : g_options.fpsLimit)));
+        g_pPolyBin->Render_Present();
     }
 }
 

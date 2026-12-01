@@ -110,6 +110,8 @@ int PolyBatcher_CompareSortZ(RenderPoly **a, RenderPoly **b);
 #include "psx_dav.h"
 #include "polybatcher.h"
 #include "langpack.h"
+#include "../render/perf_overlay.h"
+
 extern "C" void *realloc(void *p, size_t size); /* CRT */
 static u32 s_imagePageCount; /* the image pages (below, before PolyBatcher::CreateTexture) */
 #undef SDW_INLINE_D3DAPP_CLEARSTATEFLAGSINLINE_U32
@@ -1147,16 +1149,14 @@ void PolyBatcher::Render_EndFrame(u8 flush)
 
 /* presents the frame (Blt into the window's client rectangle when the mode is the desktop-compatible
  * windowed one, Flip otherwise), recovers lost surfaces, then waits out the frame limiter. */
-void PolyBatcher::Render_Present(u32 maxFps)
+void PolyBatcher::Render_Present()
 {
-    D3DApp *d3dApp;
     long hr;
 
-    d3dApp = renderer;
     hr = g_renderDevice->Present(); /* the renderer's present, in place of the Blt / Flip below */
     if (hr == DDERR_SURFACELOST)
         Render_RestoreLostSurfaces();
-    renderer->Frame_LimitFps(maxFps);
+    PerfOverlay_FrameStart();
 }
 
 /* draws everything still queued: the untextured batch, each immediate page's batch, the lines, then the
