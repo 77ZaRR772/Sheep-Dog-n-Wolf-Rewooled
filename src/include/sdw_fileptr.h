@@ -5,7 +5,11 @@
  * the offsets in place and resolves them when read: SDW_WARPTR(T) / SDW_DAVPTR(T) is a 4-byte field that behaves like a
  * T * (->, and conversion to T *). The record layouts and addresses stay those of the file.
  *
- * The bases are the loaded blobs of the current level (set by Load_WAR / Load_DAV); an offset of 0 is NULL. */
+ * The bases are the loaded blobs of the current level (set by Load_WAR / Load_DAV); an offset of 0 is NULL.
+ *
+ * Runtime pointers (mods replacing a record's field with their own data, e.g. a scaled box list) don't sit inside
+ * the blob: those go through a small pointer registry, and the field keeps 0x80000000 | handle instead of an
+ * offset. The files' offsets never reach 0x80000000, so the high bit tells the two apart. */
 #ifndef SDW_FILEPTR_H
 #define SDW_FILEPTR_H
 
@@ -14,16 +18,34 @@
 extern u8 *g_warFileBase; /* the WAR blob: offsets in .WAR records are from here */
 extern u8 *g_davFileBase; /* the DAV blob: offsets in .DAV records are from here */
 
+/* the registry behind the high-bit handles (modmgr.cpp) */
+u32 SdwFilePtr_Register(void *p);
+void *SdwFilePtr_FromRegistry(u32 handle);
+
 template <class T, u8 **Base> struct SdwFilePtr {
-    u32 off; /* the file offset, as stored in the file; 0 = none */
-    T *get() const { return off ? (T *)(*Base + off) : 0; }
+    u32 off; /* the file offset, as stored in the file; 0 = none, 0x80000000 | n = registry handle n */
+    T *get() const
+    {
+        if (off == 0)
+            return 0;
+        if (off & 0x80000000u)
+            return (T *)SdwFilePtr_FromRegistry(off);
+        return (T *)(*Base + off);
+    }
     operator T *() const { return get(); }
     T *operator->() const { return get(); }
     template <class U> explicit operator U *() const { return (U *)get(); } /* (u8 *)ptr, as with a pointer */
-    /* the game stores addresses inside the same file (CineRecord.keyCursor): kept as their offset */
+    /* stores p as its offset when it is inside the blob (the game stores addresses inside the same file,
+     * CineRecord.keyCursor), as a registry handle otherwise (runtime data) */
     SdwFilePtr &operator=(T *p)
     {
-        off = p ? (u32)((u8 *)p - *Base) : 0;
+        uptr d;
+        if (p == 0) {
+            off = 0;
+            return *this;
+        }
+        d = (uptr)p - (uptr)*Base;
+        off = d < 0x80000000u ? (u32)d : SdwFilePtr_Register(p);
         return *this;
     }
 };

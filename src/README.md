@@ -7,6 +7,7 @@
 | `game/` | The player characters: Ralph the wolf (`wolf*.cpp`) and the shared controllable-object code |
 | `objects/` | The level objects, one file per scenaric class (sheep, doors, cannons, bosses, ...), and the camera |
 | `fx/` | The hole transition effect |
+| `mods/` | The Lua modding API: the runtime (`modlua.cpp`), the game-object accessors (`modmgr.cpp`) and the generated property-name table (`mod_props.inc`, from `tools/gen_mod_props.py`) |
 | `render/` | The renderer interface the game draws through (`render_device.h`), the choice of backend (`render_select.cpp`) and the SDL3 GPU backend with its shaders (`sdl3/`) |
 | `platform/` | SDL3: `main`, the window and input (`platform_sdl.cpp`), the start-up options (`options.c`: saved settings and command-line flags), the audio mixer (`platform_audio_sdl.cpp`) and the DirectSound interfaces over it (`dsound_sdl.cpp`), the settings and save files (`save_store.c`), and on macOS and Linux the Windows, C runtime and multimedia-I/O names the game code calls (`*_compat.cpp`), with the case-insensitive file lookup |
 | `launcher/` | `SheepLauncher`: the Dear ImGui window that picks the options and starts the game with them as flags |

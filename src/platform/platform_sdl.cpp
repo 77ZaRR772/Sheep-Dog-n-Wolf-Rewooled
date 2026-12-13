@@ -7,6 +7,7 @@
 #include "app_icon.h"
 #include "../render/perf_overlay.h"
 #include "../render/render_device.h"
+#include "../mods/modmenu.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -157,6 +158,7 @@ unsigned Platform_PollEvents()
     unsigned result = s_pumpedEvents;
     s_pumpedEvents = 0;
     while (SDL_PollEvent(&e)) {
+        ModMenu_ProcessEvent(&e); /* the mods' overlay menu's input (modmenu.h) */
         switch (e.type) {
             case SDL_EVENT_QUIT:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:

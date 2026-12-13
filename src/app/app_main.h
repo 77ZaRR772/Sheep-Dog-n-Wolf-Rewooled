@@ -19,7 +19,7 @@ extern u16 *g_pWarCollMap; /* WAR type 0x80: header, then one CollCell per cell 
 extern CollTri *g_pWarCollTris;  /* WAR type 0x81 */
 extern ScnObject **g_scnActive;
 extern u16 g_scnActiveBaseCount;
-extern u16 g_scnActiveCapacity;  /* scenaric object count + 10 */
+extern u16 g_scnActiveCapacity;  /* scenaric object count + 256 (the original had +10; mods spawn far more) */
 extern u16 g_scnActiveHigh;      /* high-water mark of g_scnActive */
 extern u16 g_scnObjectCount;     /* class-1 resources (scenaric objects) */
 extern ScnObject **g_scnObjects;

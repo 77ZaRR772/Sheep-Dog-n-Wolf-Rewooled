@@ -52,6 +52,7 @@ inline HRESULT D3DApp::ShowFrame()
 u8 Video_PlaySequence(FmvList *list);
 #include "app_main.h"
 #include "../engine/langpack.h"
+#include "../mods/modmgr.h"
 
 /* ---- globals ---- */
 extern HWND g_hGameWindow;
@@ -159,6 +160,7 @@ int Game_Main(int argc, char **argv)
     g_langMask = App_GetLanguageMask();
     LangPack_SetLog([](const char *text) { Platform_Log("%s", text); });
     LangPack_Init(exeDir); /* the languages: the game's own and the packs in Languages/ (langpack.h) */
+    Mods_Init(exeDir);     /* the mods of the game folder's Mods/ (modmgr.h); a no-op without a Mods folder */
     if (!Platform_Init(szTitle, IDI_APP_ICON)) {
         App_Error("SDL could not be initialised.");
         return 1;
@@ -308,6 +310,7 @@ s32 App_InitGameSystems()
  * texture. */
 void App_Shutdown()
 {
+    Mods_Shutdown();
     Game_FreeLevel();
     delete g_pSoundSystem;
     delete g_pViewFrustum;

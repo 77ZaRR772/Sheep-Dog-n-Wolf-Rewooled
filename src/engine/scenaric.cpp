@@ -678,6 +678,8 @@ void ScnObject::AddToWorld(Vec3s *posOrNull)
             w.end = g_scnActive + g_scnActiveCapacity;
             while (w.slot < w.end && *w.slot)
                 ++w.slot;
+            if (w.slot == w.end)
+                return; /* the extra slots are full: the object is in the grid but unregistered (undrawn) */
             w.index = w.slot - g_scnActive;
         }
         g_scnActive[w.index] = this;
@@ -715,10 +717,12 @@ void ScnObject::RemoveFromWorld()
             }
         }
         w.index = Scenaric_FindActiveIndex();
-        g_scnActive[w.index] = 0;
-        if (g_scnActiveHigh - 1 == w.index) {
-            for (w.slot = g_scnActive + g_scnActiveHigh - 1; !*w.slot; --w.slot)
-                --g_scnActiveHigh;
+        if (w.index >= 0) { /* a -1 would write below the array (a mod can remove an unregistered object) */
+            g_scnActive[w.index] = 0;
+            if (g_scnActiveHigh - 1 == w.index) {
+                for (w.slot = g_scnActive + g_scnActiveHigh - 1; !*w.slot; --w.slot)
+                    --g_scnActiveHigh;
+            }
         }
         flags &= (u16)~SCN_OF_IN_WORLD;
     }

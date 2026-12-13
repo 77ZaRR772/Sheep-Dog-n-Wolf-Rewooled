@@ -428,14 +428,16 @@ u8 Load_DAVnWAR(const char *levelPath, Dav *dav)
         }
         i++;
     }
-    g_scnActiveCapacity = g_scnObjectCount + 10;
+    /* +10 was the original's slack for its own runtime spawns; mods can spawn far more, so the slack is bigger.
+     * AddToWorld registers every extra object here, and scenaric_loop only updates/draws registered ones. */
+    g_scnActiveCapacity = g_scnObjectCount + 256;
     Scenaric_InitLevelState();
-    g_scnActive = (ScnObject **)malloc((g_scnObjectCount + 10) * sizeof(ScnObject *));
+    g_scnActive = (ScnObject **)malloc(g_scnActiveCapacity * sizeof(ScnObject *));
     if (g_scnObjectCount != 0)
         g_scnObjects = (ScnObject **)malloc(g_scnObjectCount * sizeof(ScnObject *));
     if (g_cineObjectCount != 0)
         g_cineObjects = (ScnObject **)malloc(g_cineObjectCount * sizeof(ScnObject *));
-    memset(g_scnActive, 0, (g_scnObjectCount + 10) * sizeof(ScnObject *));
+    memset(g_scnActive, 0, g_scnActiveCapacity * sizeof(ScnObject *));
     memset(g_scnObjects, 0, g_scnObjectCount * sizeof(ScnObject *));
     w = 0;
     scnI = 0;

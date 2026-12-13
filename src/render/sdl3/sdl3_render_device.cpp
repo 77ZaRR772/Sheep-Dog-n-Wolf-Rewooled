@@ -14,6 +14,7 @@
 #include "../perf_overlay.h"
 #include "../../platform/platform.h"
 #include "../../platform/options.h"
+#include "../../mods/modmenu.h"
 #include "sdl3_shaders.h"
 
 /* d3dapp.cpp */
@@ -1546,6 +1547,7 @@ long Sdl3RenderDevice::Present()
         SDL_Log("SheepD3D: swapchain unavailable (texture=%p, size=%ux%u)", (void *)swapchain,
                 (unsigned)swapWidth, (unsigned)swapHeight);
     }
+    ModMenu_Frame(gpu, window, cmd, swapchain); /* the mods' overlay menu (modmenu.h); draws on the swapchain */
     if (!SDL_SubmitGPUCommandBuffer(cmd) && !s_swapchainWarning++)
         SDL_Log("SheepD3D: submitting frame failed (%s)", SDL_GetError());
     commands = 0;

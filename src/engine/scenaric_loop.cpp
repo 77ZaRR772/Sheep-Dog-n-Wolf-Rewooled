@@ -50,6 +50,7 @@ static u8 g_cineOpStride_57ecd4[9] = {0, 8, 8, 4, 2, 2, 4, 2, 2}; /* Cine.h copy
 #include "stream_player.h"
 #include "scn_tools.h"
 #include "../app/app_main.h"
+#include "../mods/modmgr.h" /* Mods_RenderObject: a mod-scaled object draws through its RenderScaled */
 #include "draw2d.h"
 #include "../objects/instance.h"
 #include "input.h"
@@ -65,6 +66,7 @@ static u8 g_cineOpStride_57ecd4[9] = {0, 8, 8, 4, 2, 2, 4, 2, 2}; /* Cine.h copy
 #include "map.h"
 #include "pause_menu.h"
 #include "interface.h"
+#include "../mods/modmgr.h"
 extern u8 g_sharedScratch[]; /* scratch shared with the collision code (u8[0x200], as the game declares it) */
 #define g_sharedScratch ((s32 *)g_sharedScratch)
 extern void (*g_worldObjDrawFns[5])(WorldObj *obj, Camera *cam); /* indexed by WorldObj.inst_kind */
@@ -105,6 +107,7 @@ void Scenaric_ResetAll()
                 w.obj->Reset();
         }
     }
+    Mods_OnLevelReset(); /* every object was Reset: the mods' handlers re-fire so they start over (modmgr.h) */
 }
 
 /* per-frame update of the active objects. Every object's squared distance to the camera eye is stored in
@@ -155,6 +158,7 @@ void Scenaric_UpdateAll()
             }
         }
     }
+    Mods_OnUpdate(); /* the mods' onUpdate and the F5 hot reload (modmgr.h); a no-op without mods */
 }
 
 inline s32 ScnObject::PassesRenderVisibility()
@@ -184,9 +188,9 @@ void Scn_RenderIfVisible(ScnObject *obj)
             if (!obj->attachLink->flags.parentDone)
                 Scn_RenderIfVisible(obj->attachLink->parentObj);
             if (obj->attachLink->flags.matrixValid)
-                obj->Render(&g_camera);
+                Mods_RenderObject(obj);
         } else {
-            obj->Render(&g_camera);
+            Mods_RenderObject(obj);
         }
     }
     w.n = obj->attachedChildCount;
@@ -224,7 +228,7 @@ void Scenaric_RenderAll()
     for (i = 0; i < g_scnActiveHigh; i++, p++) {
         obj = *p;
         if (obj != 0 && obj->PassesRenderVisibility() && !(obj->attachedChildCount > 0))
-            obj->Render(&g_camera);
+            Mods_RenderObject(obj);
     }
     if (g_cinePlayer.IsActive())
         g_cinePlayer.RenderTaggedObjects();

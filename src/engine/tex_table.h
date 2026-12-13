@@ -11,5 +11,7 @@ extern u16 g_texCount;
 extern uptr g_texKeys[];                /* its keys: each mesh's resource address in the WAR blob */
 extern Mesh *g_texObjects[];           /* the mesh cache */
 void *Texture_FindByResource(Model *);
+/* registers alias as a key of resource's mesh (mods' scaled models render the same mesh); false when full */
+bool Texture_AliasResource(Model *resource, Model *alias);
 
 #endif

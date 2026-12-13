@@ -6,6 +6,8 @@
 #include "sdw_global_views.h"
 #include "camera.h"
 #include "../platform/save_store.h"
+#include "../mods/modmenu.h"
+#include "../mods/modmgr.h"
 
 /* ---- local bit views and scratch records ---- */
 struct CameraStateBits {
@@ -600,7 +602,10 @@ void Camera_UpdateDebugFreeCam(Camera *cam, Pad *pad, Pad *mouse)
         u16 unused1;
         s32 time, up, length, forward;
     } w;
-    w.enabled = !Map_IsOpen() && !(g_gameFlags & GF_BIT0);
+    if (ModMenu_IsOpen())
+        return; /* the mods' overlay has the input: hold the camera still */
+    /* the mods' overlay can switch the pad/keyboard movement off (sdw.camKeyboard), the mouse always stays */
+    w.enabled = !Map_IsOpen() && !(g_gameFlags & GF_BIT0) && Mods_CamKeyboardEnabled();
     w.time = g_dt * 1000;
     w.front.x = cam->viewMatS.rot[6];
     w.front.y = cam->viewMatS.rot[7];
@@ -644,7 +649,7 @@ void Camera_UpdateDebugFreeCam(Camera *cam, Pad *pad, Pad *mouse)
     cam->pos.y += (s16)(w.front.y * w.forward >> 12);
     cam->pos.z += (s16)(w.front.z * w.forward >> 12);
     w.side = w.forward = w.up = 0;
-    if (pad->cur.typeLen.type == PADTYPE_ANALOG) {
+    if (pad->cur.typeLen.type == PADTYPE_ANALOG && Mods_CamKeyboardEnabled()) {
         Pad_AnalogToStick(pad->cur.leftX, pad->cur.leftY, &w.side, &w.forward);
         w.forward = -w.forward;
     }

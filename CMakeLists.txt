@@ -98,7 +98,9 @@ set(GAME_DIR "${CMAKE_SOURCE_DIR}/Sheep, Dog 'n' Wolf (PAL Version)")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # The level objects' property layouts: src/include/scenaric_props.h, generated from the disc's Scenaric_Classes.h when
-# it is not in the tree (the build needs nothing else from the game: its data is read at run time)
+# it is not in the tree (the build needs nothing else from the game: its data is read at run time). After a
+# scenaric_props.h change, rerun tools/gen_mod_props.py: the modding API's property table (src/mods/mod_props.inc)
+# comes from it.
 if(NOT EXISTS "${CMAKE_SOURCE_DIR}/src/include/scenaric_props.h")
     if(NOT EXISTS "${GAME_DIR}/Levels/Lvl-03/Scenaric_Classes.h")
         message(FATAL_ERROR
@@ -156,6 +158,7 @@ file(GLOB GAME_SRC CONFIGURE_DEPENDS
         src/engine/*.cpp
         src/fx/*.cpp
         src/game/*.cpp
+        src/mods/*.cpp
         src/objects/*.cpp
         )
 
@@ -403,6 +406,39 @@ FetchContent_Declare(SDL3
 FetchContent_MakeAvailable(SDL3)
 
 # ---------------------------------------------------------------------------
+# Lua 5.4 (the modding API's scripts, src/mods/modmgr.cpp): the interpreter only, built as a static library
+# ---------------------------------------------------------------------------
+
+FetchContent_Declare(lua
+        URL
+        https://github.com/lua/lua/archive/refs/tags/v5.4.8.tar.gz
+        URL_HASH
+        SHA256=d85b70a65f43c5d2254944d58d625e822c8e2e10d9c6a3bd9b5b657e46376a19
+        )
+
+FetchContent_GetProperties(lua)
+if(NOT lua_POPULATED)
+    FetchContent_Populate(lua)
+    file(GLOB LUA_SRC CONFIGURE_DEPENDS "${lua_SOURCE_DIR}/*.c")
+    list(REMOVE_ITEM LUA_SRC
+            "${lua_SOURCE_DIR}/lua.c"
+            "${lua_SOURCE_DIR}/luac.c"
+            "${lua_SOURCE_DIR}/onelua.c"
+            )
+    add_library(lua STATIC ${LUA_SRC})
+    target_include_directories(lua PUBLIC "${lua_SOURCE_DIR}")
+    if(NOT WIN32)
+        target_compile_definitions(lua PRIVATE LUA_USE_POSIX)
+        target_link_libraries(lua PUBLIC ${CMAKE_DL_LIBS} m)
+    endif()
+    if(MSVC)
+        target_compile_options(lua PRIVATE /W0)
+    else()
+        target_compile_options(lua PRIVATE -w)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # SDL3 platform/renderer sources
 # ---------------------------------------------------------------------------
 
@@ -434,6 +470,7 @@ target_compile_definitions(SheepD3D PRIVATE SDW_VERSION="${SDW_VERSION}")
 
 target_link_libraries(SheepD3D PRIVATE
         SDL3::SDL3-static
+        lua
         )
 
 # ---------------------------------------------------------------------------
@@ -448,6 +485,26 @@ FetchContent_Declare(imgui
         )
 
 FetchContent_MakeAvailable(imgui)
+
+# Dear ImGui for the game itself too: the mods' in-game overlay menu (src/mods/modmenu.cpp), drawn on the swapchain
+# at Present through imgui's own SDL3/SDL-GPU backends
+target_sources(SheepD3D PRIVATE
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp
+        )
+
+target_include_directories(SheepD3D PRIVATE
+        ${imgui_SOURCE_DIR}
+        ${imgui_SOURCE_DIR}/backends
+        )
+
+target_compile_definitions(SheepD3D PRIVATE
+        SDW_HAVE_IMGUI
+        )
 
 if(WIN32)
     set(SDW_LAUNCHER_KIND WIN32)

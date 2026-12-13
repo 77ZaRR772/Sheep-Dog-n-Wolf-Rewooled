@@ -25,6 +25,7 @@ class Mat44;
 #include "game_state.h"
 #include "screen.h"
 #include "progress.h"
+#include "../mods/modmgr.h"
 #include "draw2d.h"
 #include "../app/app_main.h"
 #include "../platform/platform.h"
@@ -115,4 +116,5 @@ void Game_ReloadLevel()
     }
     g_pPolyBin->SetDefaultStateFlags(RSF_DITHER | RSF_ZTEST);
     g_pD3DAppMain->ResetStateFlags(RSF_LIGHTING | RSF_CULL_CW);
+    Mods_OnLevelLoad(); /* the mods' onLevelLoad (modmgr.h): the level's objects exist now */
 }
