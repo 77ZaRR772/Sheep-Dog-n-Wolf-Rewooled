@@ -1538,10 +1538,14 @@ void Letterbox_Update()
         }
         theTex->Surface_Unlock();
         delete desc;
-        Draw2D_TexRect(curZ, 0, 0, theWidth, nBarHf, g_pPolyBin->texturePageCount - 3, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f,
-                       0x808080, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f, 0x808080);
-        Draw2D_TexRect(curZ, 0, nHeight - nBarHf, theWidth, nHeight, g_pPolyBin->texturePageCount - 3, 1.0f, 1.0f,
+        /* Rewooled: one pixel past the screen's edges. The renderer puts Direct3D's pixel centres on whole numbers by
+         * moving everything half a pixel down and right, so a bar from 0 left the top line partly uncovered: the world
+         * showed through it with anti-aliasing or a screen percent above 100. The bars are one colour throughout. */
+        Draw2D_TexRect(curZ, -1.0f, -1.0f, theWidth + 1.0f, nBarHf, g_pPolyBin->texturePageCount - 3, 1.0f, 1.0f,
                        0x808080, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f, 0x808080);
+        Draw2D_TexRect(curZ, -1.0f, nHeight - nBarHf, theWidth + 1.0f, nHeight + 1.0f,
+                       g_pPolyBin->texturePageCount - 3, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f, 0x808080, 1.0f, 1.0f,
+                       0x808080, 1.0f, 1.0f, 0x808080);
     }
     if (!(g_gameFlags & GF_LETTERBOX)) {
         g_dialogueCurText = 0;

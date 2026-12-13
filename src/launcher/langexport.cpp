@@ -132,28 +132,28 @@ std::string EncodeUtf8(const std::u32string &s)
  * having no block 6 (Brazilian Portuguese); the Portuguese fan translation wrote its European Portuguese over blocks 1,
  * 2, 3 and 6 (English, Spanish, Italian, Brazilian Portuguese), and is known by that (TranslationOverBlock1). Each
  * block's language: its name (a game's own language's the same as the game's, case aside), its menus' GREET_txt.BSM bit, its
- * folder under Voices/, and its save messages: Rewooled's own (kExportSaveMessages, by its language number), for its
- * own languages (-1: none of Rewooled's own: English's are written, for the pack's maker to rewrite). ---- */
+ * folder under Voices/, and its save messages: the game's own, which its programs carry (kExportSaveMessages, by this
+ * program's release's language number; kExportSaveMessagesFrDeNl, the other European PC release's three). ---- */
 
 struct Block {
     const char *name; /* UTF-8 */
     u16 menuMask;
     const char *voiceFolder;
-    s32 saves;
+    const char *const *saves; /* its 51 save messages, by MCardString id */
 };
 
 const Block kBlocks[] = {
-    {"Fran\xC3\xA7" "ais", LANGMASK_FRENCH, "French", -1},
-    {"English", LANGMASK_ENGLISH, "English", GAME_LANG_ENGLISH},
-    {"Espa\xC3\xB1ol", LANGMASK_SPANISH, "Spanish", GAME_LANG_SPANISH},
-    {"Italiano", LANGMASK_ITALIAN, "Italian", GAME_LANG_ITALIAN},
-    {"Deutsch", LANGMASK_GERMAN, "German", -1},
-    {"Nederlands", LANGMASK_DUTCH, "Dutch", -1},
-    {"Portugu\xC3\xAAs Brasileiro", LANGMASK_PORTUGUESE, "Brazilian", GAME_LANG_BRAZILIAN},
+    {"Fran\xC3\xA7" "ais", LANGMASK_FRENCH, "French", kExportSaveMessagesFrDeNl[0]},
+    {"English", LANGMASK_ENGLISH, "English", kExportSaveMessages[GAME_LANG_ENGLISH]},
+    {"Espa\xC3\xB1ol", LANGMASK_SPANISH, "Spanish", kExportSaveMessages[GAME_LANG_SPANISH]},
+    {"Italiano", LANGMASK_ITALIAN, "Italian", kExportSaveMessages[GAME_LANG_ITALIAN]},
+    {"Deutsch", LANGMASK_GERMAN, "German", kExportSaveMessagesFrDeNl[1]},
+    {"Nederlands", LANGMASK_DUTCH, "Dutch", kExportSaveMessagesFrDeNl[2]},
+    {"Portugu\xC3\xAAs Brasileiro", LANGMASK_PORTUGUESE, "Brazilian", kExportSaveMessages[GAME_LANG_BRAZILIAN]},
 };
 const u16 kBlockCount = sizeof(kBlocks) / sizeof(kBlocks[0]);
 /* the fan translation's language, in block 6 (its Brazilian Portuguese's place); its voices are Voices/port */
-const Block kTranslation = {"Portugu\xC3\xAAs", LANGMASK_PORTUGUESE, "port", -1};
+const Block kTranslation = {"Portugu\xC3\xAAs", LANGMASK_PORTUGUESE, "port", 0}; /* no save messages of its own */
 
 /* a language of the game's files: its .MLT block, and what it is */
 struct Language {
@@ -161,7 +161,7 @@ struct Language {
     u16 mltBlock = 0;
     u16 menuMask = 0;
     std::string voiceFolder;
-    s32 saves = -1;
+    const char *const *saves = 0; /* 0: none of its own (English's are written, for the pack's maker to rewrite) */
 };
 
 std::vector<Language> s_langs;
@@ -661,12 +661,12 @@ bool Export_WritePack(s32 lang, const char *outDir, const char *name, bool withV
     if (!WriteFile(text / "Menus.txt", menus))
         return fail("Cannot write Menus.txt.");
 
-    /* the save messages: Rewooled's own, of its language number; for a language Rewooled has none of, its English ones,
+    /* the save messages: the language's own; for a language that has none (the fan translation's), the English ones,
      * for the pack's maker to rewrite */
     std::string saves;
-    s32 savesOf = from.saves >= 0 ? from.saves : GAME_LANG_ENGLISH;
+    const char *const *messages = from.saves ? from.saves : kExportSaveMessages[GAME_LANG_ENGLISH];
     for (u32 id = 0; id < LANGPACK_SAVE_STRINGS; id++)
-        WriteEntry(saves, std::to_string(id), DecodeGame(kExportSaveMessages[savesOf & 3][id]));
+        WriteEntry(saves, std::to_string(id), DecodeGame(messages[id]));
     if (!WriteFile(text / "Saves.txt", saves))
         return fail("Cannot write Saves.txt.");
     return true;
@@ -983,8 +983,10 @@ bool WriteFont(const fs::path &folder, std::string &error)
 
 /* ---- the language wheel's pictures: the Wheel level file's, one per language the release's wheel has, by its entry
  * number, in an order of each release's own. A release is known by its files: a PlayStation one's page files are its
- * own layout, PlayStation PAL has six text blocks and NTSC seven, and the PC PAL release's pictures are 180 x 124 where
- * NTSC's are 128 x 128 (the fan translation, built on PAL's wheel, has PAL's). ---- */
+ * own layout, PlayStation PAL has six text blocks and NTSC seven, and the PC releases' pictures are each of a size of
+ * its own: 180 x 124 on the PAL release with English, Spanish, Italian and Brazilian Portuguese voices (the fan
+ * translation, built on its wheel, has the same), 228 x 128 on the PAL release with French, German and Dutch voices
+ * (whose wheel has three slices), 128 x 128 on NTSC's. (The same table: src/objects/scene_wheel_disc.cpp's.) ---- */
 
 struct WheelLayout {
     bool psx;
@@ -995,10 +997,23 @@ struct WheelLayout {
 
 const WheelLayout kWheelLayouts[] = {
     {false, 7, 180, 124, {-1, 46, 47, 48, -1, -1, 49}}, /* PC PAL: English, Spanish, Italian, Brazilian */
+    {false, 7, 228, 128, {47, -1, -1, -1, 46, 48, -1}}, /* PC PAL: German, French, Dutch */
     {false, 7, 128, 128, {47, 46, 49, -1, -1, -1, 48}}, /* PC NTSC: English, French, Brazilian, Spanish */
     {true, 6, 128, 128, {43, 41, 42, 45, 40, 44, -1}},  /* PS1 PAL: German, English, Spanish, French, Dutch, Italian */
     {true, 7, 128, 128, {60, 59, 62, -1, -1, -1, 61}},  /* PS1 NTSC: English, French, Brazilian, Spanish */
 };
+
+/* the picture a layout's wheel gives a language it has none of, for the pack's maker to draw over: English's, or on a
+ * wheel without English the first of its languages' (in the text blocks' order) */
+s32 WheelLayoutSpareEntry(const WheelLayout &layout)
+{
+    if (layout.entryOfBlock[1] >= 0)
+        return layout.entryOfBlock[1];
+    for (s32 entry : layout.entryOfBlock)
+        if (entry >= 0)
+            return entry;
+    return -1;
+}
 
 /* picture `entry` of a page file (VDX7), by its entry table; false when it has none */
 bool EntryPicture(const std::string &dav, const std::vector<Picture> &pictures, s32 entry, Picture &out)
@@ -1019,9 +1034,12 @@ bool EntryPicture(const std::string &dav, const std::vector<Picture> &pictures, 
     return true;
 }
 
-/* the wheel picture of language lang as wheel.png at path: its own, when the release's wheel has one; else the first of
- * the wheel's (English's), for the pack's maker to draw over. False with the reason in error. */
-bool WriteWheelPicture(s32 lang, const fs::path &path, std::string &error)
+/* the wheel picture of language lang as wheel.png at path: its own, when the release's wheel has one; else the wheel's
+ * spare one (WheelLayoutSpareEntry: English's where it has it), for the pack's maker to draw over. A release whose
+ * wheel is laid out as none known (its
+ * pictures' places are not known, and are not guessed): no wheel.png is written, which a pack may be without
+ * (docs/language-packs.md: the wheel picture), and note says so. False with the reason in error. */
+bool WriteWheelPicture(s32 lang, const fs::path &path, std::string &note, std::string &error)
 {
     std::string wheel = FindEntry(FindEntry(s_gameDir, "Levels"), "Wheel"), dav;
     std::vector<Entry> files;
@@ -1038,23 +1056,39 @@ bool WriteWheelPicture(s32 lang, const fs::path &path, std::string &error)
     }
     u16 blocks = TextBlocks();
     for (const WheelLayout &layout : kWheelLayouts) {
-        Picture english;
-        if (layout.psx != psx || layout.blocks != blocks || !EntryPicture(dav, pictures, layout.entryOfBlock[1], english) ||
-            english.w != layout.w || english.h != layout.h)
+        /* the layout the files have: every picture of it is there, of its size */
+        bool all = layout.psx == psx && layout.blocks == blocks;
+        for (s32 entry : layout.entryOfBlock) {
+            Picture one;
+            if (all && entry >= 0)
+                all = EntryPicture(dav, pictures, entry, one) && one.w == layout.w && one.h == layout.h;
+        }
+        Picture spare;
+        if (!all || !EntryPicture(dav, pictures, WheelLayoutSpareEntry(layout), spare))
             continue;
         u16 block = s_langs[lang].mltBlock;
         Picture own;
         bool found = block < 7 && EntryPicture(dav, pictures, layout.entryOfBlock[block], own);
-        if (!found)
-            Log("Export: the wheel has no picture of %s: English's written, to draw over", s_langs[lang].name.c_str());
-        if (!WritePicturePng(found ? own : english, path)) {
+        if (!found) {
+            std::string of = "another language";
+            for (u16 b = 0; b < kBlockCount; b++)
+                if (layout.entryOfBlock[b] == WheelLayoutSpareEntry(layout))
+                    of = kBlocks[b].name;
+            Log("Export: the wheel has no picture of %s: %s's written, to draw over", s_langs[lang].name.c_str(),
+                of.c_str());
+        }
+        if (!WritePicturePng(found ? own : spare, path)) {
             error = "Cannot write " + PathU8(path) + ".";
             return false;
         }
         return true;
     }
-    error = "The Wheel level's pictures are laid out as no release's known.";
-    return false;
+    Log("Export: the Wheel level's pictures are laid out as no release's known (a %s release's page file, %u text "
+        "blocks): no wheel.png written",
+        psx ? "PlayStation" : "PC", (unsigned)blocks);
+    note = "The Wheel level's pictures are laid out as no release's known, so the pack has no wheel.png: it shows "
+           "the sheep icon on the wheel until you add one.";
+    return true;
 }
 
 /* the pack's textures, into folder: the lettered pictures of the game's files, each once, as the files have them (those
@@ -1135,11 +1169,12 @@ bool WriteTextures(const fs::path &folder, std::string &error)
 
 } /* namespace */
 
-bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVoices, bool withTextures, char *error,
-                     u32 errorSize)
+bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVoices, bool withTextures, char *note,
+                     u32 noteSize, char *error, u32 errorSize)
 {
     fs::path out = U8Path(outDir);
     std::error_code ec;
+    snprintf(note, noteSize, "%s", "");
     if (lang < 0 || lang >= (s32)s_langs.size()) {
         snprintf(error, errorSize, "No such language.");
         return false;
@@ -1150,9 +1185,9 @@ bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVo
     }
     /* its text, menus and save messages, and its voices when asked for; its wheel picture, the game's font, and the
      * lettered pictures when asked for; language.txt last, so that the game lists the folder only once it is whole */
-    std::string why;
+    std::string why, without;
     bool ok = Export_WritePack(lang, outDir, name, withVoices, error, errorSize);
-    if (ok && (!WriteWheelPicture(lang, out / "wheel.png", why) || !WriteFont(out / "font", why) ||
+    if (ok && (!WriteWheelPicture(lang, out / "wheel.png", without, why) || !WriteFont(out / "font", why) ||
                (withTextures && !WriteTextures(out / "textures", why)))) {
         snprintf(error, errorSize, "%s", why.c_str());
         ok = false;
@@ -1169,5 +1204,7 @@ bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVo
     }
     if (!ok) /* nothing half-written left behind: the folder is this export's own */
         fs::remove_all(out, ec);
+    else
+        snprintf(note, noteSize, "%s", without.c_str());
     return ok;
 }

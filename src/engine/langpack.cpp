@@ -26,6 +26,7 @@ struct StringBank {
 };
 
 extern const char *g_mcardStrings[4][51]; /* src/objects/mcard.cpp: the save messages, by config language */
+extern const char *g_mcardStringsFrDeNl[3][51]; /* src/objects/mcard_frdenl.cpp: the French, German and Dutch ones */
 /* the game's own languages: its table's names and language numbers (src/objects/scene_wheel.cpp), the .MLT block it
  * reads for a language number (src/engine/jpeg_mlt.cpp), the folder it plays its voices from
  * (src/engine/stream_player.cpp) */
@@ -122,19 +123,22 @@ struct Language {
     std::string shown;    /* the name in the game's encoding */
     std::string dir;      /* a pack's folder, UTF-8; "" for a baked-in language */
     /* a baked-in language: one of the game's own (scene_wheel.cpp: g_sceneWheelLanguageNames), as the game reads it */
-    s32 configLang = -1;  /* its language number (Progress.language), or -1 for a pack */
+    s32 configLang = 0;   /* its language number (GameLanguage: Progress.language holds its low byte); a pack has none */
     u16 mltBlock = 0;     /* its .MLT block (Mlt_MapLanguageToBlock) */
-    std::string voiceFolder; /* its folder under Voices/ (StreamPlayer_VoiceFolder) */
-    s32 wheelSlot = -1;   /* its place in the game's table: the wheel model's picture it shows; -1 for a pack */
+    std::string voiceFolder; /* its folder under Voices/ (StreamPlayer_VoiceFolder); a pack's: the game language's it
+                              * has the name of, "" when it is none's or the game folder has no voices of it */
+    const char **saves = 0; /* its save messages, by MCardString id (g_mcardStrings, g_mcardStringsFrDeNl) */
     /* a pack, as its language.txt names them */
     std::string voices;   /* the voices it starts with ("": its own) */
     bool hasVoices = false;
+    bool onWheel = false; /* a stop of the language wheel: a pack, or a baked-in language the game has the voices of */
     /* a pack's text files, read when first needed: file name -> header -> text (UTF-8) */
     std::map<std::string, std::map<std::string, std::string>> text;
     std::map<std::string, bool> textRead;
 };
 
 std::vector<Language> s_langs; /* the languages, built at start-up (LangPack_Init): LangPack_Count's, in order */
+std::vector<s32> s_wheel;      /* the language wheel's stops, in order: the languages of s_langs that are on it */
 /* the active text language's font (a pack's font/), when it has one: font.png, and its cells' characters */
 std::string s_fontPng;
 std::map<char32_t, unsigned char> s_fontCodes;
@@ -348,7 +352,8 @@ s32 Resolve(const std::string &name)
 /* the game's language number of a language: a baked-in language's own; -1 for a pack, which has none */
 s32 GameLanguageOf(s32 lang)
 {
-    return lang >= 0 && lang < (s32)s_langs.size() && s_langs[lang].dir.empty() ? s_langs[lang].configLang : -1;
+    /* as Progress.language holds it, a byte: French, German and Dutch, the game's -1, -2 and -3, are 255, 254, 253 */
+    return lang >= 0 && lang < (s32)s_langs.size() && s_langs[lang].dir.empty() ? (s32)(u8)s_langs[lang].configLang : -1;
 }
 
 /* the voices a language starts with: what its language.txt names, else its own */
@@ -514,33 +519,92 @@ u16 TextBlocks()
     return 7;
 }
 
-/* the game's own languages, its table (scene_wheel.cpp), as the language list's baked-in languages: each one whose
- * level text the game folder's .MLT files have, and whose name no pack has (a pack of its name is that language) */
+/* the languages of the other European PC release, the one with French, German and Dutch voices: the names of its
+ * program's own table (its SheepD3D.exe: fran\xe7Ais, deutsch, nedErlaNDs, the game's encoding), with the language
+ * numbers this program's code has for them (sdw_enums.h: GameLanguage; that program numbers them 0, 1, 2), their .MLT
+ * blocks (every release's level text has them, in blocks 0, 4 and 5), and their save messages, that program's */
+struct MoreLanguage {
+    const char *name;
+    s32 configLang;
+    u16 mltBlock;
+    const char **saves;
+};
+const MoreLanguage kMoreLanguages[] = {
+    {"fran\xe7" "Ais", GAME_LANG_FRENCH, 0, g_mcardStringsFrDeNl[0]},
+    {"deutsch", GAME_LANG_GERMAN, 4, g_mcardStringsFrDeNl[1]},
+    {"nedErlaNDs", GAME_LANG_DUTCH, 5, g_mcardStringsFrDeNl[2]},
+};
+
+/* the game's own languages as the language list's baked-in languages: its table's (scene_wheel.cpp: English, Brazilian
+ * Portuguese, Spanish, Italian), then French, German and Dutch (kMoreLanguages); each one the game folder has the level
+ * text of (its .MLT files' block). Every release has more languages' text than it has voices of: a language it has the
+ * voices of too (its folder under Voices/), one that release of the game is voiced in, is a voice language and a stop
+ * of the language wheel, as on that release's own wheel; one it has only the text of is a text language only. One whose
+ * name a pack has is not listed (a pack of its name is that language). */
 void AddBakedIn(u16 blocks)
 {
-    for (u32 k = 0; k < g_sceneWheelLanguageCount; k++) {
+    auto add = [&](const char *name, s32 configLang, u16 block, const char **saves) {
         Language l;
-        l.name = DecodeGame(g_sceneWheelLanguageNames[k]);
+        l.name = DecodeGame(name);
         l.id = l.name;
-        l.configLang = g_sceneWheelLanguageIds[k];
-        u16 block = (u16)l.configLang;
-        Mlt_MapLanguageToBlock(&block);
+        l.configLang = configLang;
         l.mltBlock = block;
+        l.saves = saves;
         l.voiceFolder = StreamPlayer_VoiceFolder(l.configLang);
         if (!l.voiceFolder.empty() && l.voiceFolder.back() == '/')
             l.voiceFolder.pop_back();
         l.hasVoices = !FindEntry(s_gameDir + "/Voices", l.voiceFolder).empty();
-        l.wheelSlot = (s32)k;
-        if (Resolve(l.name) >= 0) {
+        s32 pack = Resolve(l.name);
+        if (pack >= 0) {
+            /* the pack is that language: where it has no voices of its own, it speaks with the game's voices of it
+             * (LangPack_VoicePath), and so is a voice language as the game's language was */
+            if (l.hasVoices) {
+                s_langs[pack].voiceFolder = l.voiceFolder;
+                s_langs[pack].hasVoices = true;
+            }
             Log("LangPack: the game's %s is the pack of its name", l.name.c_str());
-            continue;
+            return;
         }
         if (block >= blocks) {
             Log("LangPack: %s: the game's level text has no %s", s_gameDir.c_str(), l.name.c_str());
-            continue;
+            return;
         }
+        l.onWheel = l.hasVoices;
         s_langs.push_back(l);
+        if (l.hasVoices)
+            Log("LangPack: the game's %s (text block %u, Voices/%s)", l.name.c_str(), (unsigned)l.mltBlock,
+                l.voiceFolder.c_str());
+        else
+            Log("LangPack: the game's %s (text block %u; %s has no Voices/%s: a text language only, not on the wheel)",
+                l.name.c_str(), (unsigned)l.mltBlock, s_gameDir.c_str(), l.voiceFolder.c_str());
+    };
+    for (u32 k = 0; k < g_sceneWheelLanguageCount; k++) {
+        u16 block = g_sceneWheelLanguageIds[k];
+        Mlt_MapLanguageToBlock(&block);
+        add(g_sceneWheelLanguageNames[k], g_sceneWheelLanguageIds[k], block,
+            g_mcardStrings[g_sceneWheelLanguageIds[k] & 3]);
     }
+    for (const MoreLanguage &m : kMoreLanguages)
+        add(m.name, m.configLang, m.mltBlock, m.saves);
+}
+
+/* where voice language `voices` (of the list) has its clips: a pack's own voices/ (*own set), else the game's folder
+ * under Voices/ of the game language it is or has the name of (AddBakedIn), else (a pack that is none's) the game's
+ * English one; "" when that folder is not there. *game is the game's folder's name, whichever it is. */
+std::string VoiceFolderOf(s32 voices, bool *own, std::string *game)
+{
+    const Language &l = s_langs[voices];
+    std::string folder = l.dir.empty() ? "" : FindEntryListed(l.dir, "voices");
+    *own = !folder.empty();
+    *game = l.voiceFolder;
+    if (game->empty()) {
+        *game = StreamPlayer_VoiceFolder(GAME_LANG_ENGLISH);
+        if (!game->empty() && game->back() == '/')
+            game->pop_back();
+    }
+    if (!*own)
+        folder = FindEntryListed(s_gameDir + "/Voices", *game);
+    return folder;
 }
 
 } /* namespace */
@@ -548,6 +612,7 @@ void AddBakedIn(u16 blocks)
 void LangPack_Init(const char *gameDir)
 {
     s_langs.clear();
+    s_wheel.clear();
     s_listings.clear();
     s_gameDir = gameDir ? gameDir : ".";
     /* the list, built here: the language packs first, by folder name (a pack of a name already listed is not); then
@@ -589,17 +654,21 @@ void LangPack_Init(const char *gameDir)
             Log("LangPack: %s has the name of %s, listed before it: not listed", l.dir.c_str(), s_langs[same].dir.c_str());
             continue;
         }
+        l.onWheel = true;
         s_langs.push_back(l);
         Log("LangPack: %s (%s%s)", l.name.c_str(), l.dir.c_str(), l.hasVoices ? ", with voices" : "");
     }
     AddBakedIn(TextBlocks());
-    for (Language &l : s_langs)
-        l.shown = EncodeGame(l.name);
+    for (size_t i = 0; i < s_langs.size(); i++) {
+        s_langs[i].shown = EncodeGame(s_langs[i].name);
+        if (s_langs[i].onWheel)
+            s_wheel.push_back((s32)i);
+    }
 
-    /* the saved choices, by name */
+    /* the saved choices, by name; with none, the wheel's first language (the wheel starts on it) */
     std::string saved = LoadChoice("TextLanguage");
     s32 text = saved.empty() ? -1 : Resolve(saved);
-    s_chosenText = s_activeText = text >= 0 ? text : 0;
+    s_chosenText = s_activeText = text >= 0 ? text : s_wheel.empty() ? 0 : s_wheel[0];
     saved = LoadChoice("VoiceLanguage");
     s32 v = saved.empty() ? -1 : Resolve(saved);
     s_chosenVoices = v >= 0 && s_langs[v].hasVoices ? v : -1;
@@ -615,9 +684,28 @@ const char *LangPack_Name(s32 lang)
     return lang >= 0 && lang < (s32)s_langs.size() ? s_langs[lang].shown.c_str() : "";
 }
 
+s32 LangPack_WheelCount()
+{
+    return (s32)s_wheel.size();
+}
+
+s32 LangPack_WheelLanguage(s32 stop)
+{
+    return stop >= 0 && stop < (s32)s_wheel.size() ? s_wheel[stop] : -1;
+}
+
 s32 LangPack_HasVoices(s32 lang)
 {
     return lang >= 0 && lang < (s32)s_langs.size() && s_langs[lang].hasVoices;
+}
+
+s32 LangPack_OwnVoices(s32 lang)
+{
+    if (lang < 0 || lang >= (s32)s_langs.size())
+        return 0;
+    bool own;
+    std::string game;
+    return !VoiceFolderOf(VoicesOf(lang), &own, &game).empty();
 }
 
 s32 LangPack_ChosenText()
@@ -1016,7 +1104,7 @@ std::string SaveText(s32 of, u32 id, bool *fromPack, std::string *from)
     }
     if (id >= LANGPACK_SAVE_STRINGS)
         return "";
-    return g_mcardStrings[(s_langs.empty() ? 0 : s_langs[of].configLang) & 3][id];
+    return s_langs.empty() ? g_mcardStrings[GAME_LANG_ENGLISH][id] : s_langs[of].saves[id];
 }
 
 } /* namespace */
@@ -1055,7 +1143,7 @@ const char *LangPack_SaveString(u32 id)
     id &= 0xFF;
     if (id >= LANGPACK_SAVE_STRINGS)
         return "";
-    return LangPack_GameText(g_mcardStrings[(s_langs.empty() ? 0 : s_langs[s_chosenText].configLang) & 3][id]);
+    return LangPack_GameText(s_langs.empty() ? g_mcardStrings[GAME_LANG_ENGLISH][id] : s_langs[s_chosenText].saves[id]);
 }
 
 void LangPack_VoicePath(const char *clip, char *out, u32 size)
@@ -1068,22 +1156,16 @@ void LangPack_VoicePath(const char *clip, char *out, u32 size)
         return;
     }
     /* the voice language's own clip: a baked-in language's folder under Voices/, a pack's voices/; a pack with no voices
-     * of its own has the game's English voices */
-    const Language &l = s_langs[voices];
-    s32 number = l.dir.empty() ? l.configLang : (s32)GAME_LANG_ENGLISH;
-    std::string folder = l.dir.empty() ? "" : FindEntryListed(l.dir, "voices");
-    bool own = !folder.empty();
-    if (!own) {
-        std::string name = StreamPlayer_VoiceFolder(number);
-        if (!name.empty() && name.back() == '/')
-            name.pop_back();
-        folder = FindEntryListed(s_gameDir + "/Voices", name);
-    }
+     * of its own has the game's voices of the game language it has the name of (AddBakedIn), else the game's English
+     * voices */
+    bool own;
+    std::string game; /* the game's folder under Voices/ */
+    std::string folder = VoiceFolderOf(voices, &own, &game);
     std::string file = folder.empty() ? "" : FindEntryListed(folder, clip);
     if (!file.empty())
         snprintf(out, size, "%s", file.c_str());
     else if (!own) /* where the game itself plays it from */
-        snprintf(out, size, "%s/Voices/%s%s", s_gameDir.c_str(), StreamPlayer_VoiceFolder(number), clip);
+        snprintf(out, size, "%s/Voices/%s/%s", s_gameDir.c_str(), game.c_str(), clip);
     else
         snprintf(out, size, "%s", "");
 }
@@ -1107,7 +1189,7 @@ s32 LangPack_GameLanguageOf(s32 lang)
     return GameLanguageOf(lang);
 }
 
-s32 LangPack_WheelSlot(s32 lang)
+s32 LangPack_TextBlock(s32 lang)
 {
-    return lang >= 0 && lang < (s32)s_langs.size() ? s_langs[lang].wheelSlot : -1;
+    return lang >= 0 && lang < (s32)s_langs.size() && s_langs[lang].dir.empty() ? (s32)s_langs[lang].mltBlock : -1;
 }

@@ -93,12 +93,12 @@ s8 Scene_Wheel_AngleToIndex(float angle)
     return 0;
 }
 
-/* Rewooled: a stop per language (langpack.h), not the original's four, the languages Settings lists: the model's disc
- * has a slice per language (scene_wheel_disc.cpp), language k's at k stops, and the stop's angle is
- * index * SceneWheel_Step(), as index * pi/2 was. */
+/* Rewooled: a stop per language of the wheel's (langpack.h: LangPack_WheelCount, the packs and the languages the game
+ * is voiced in), not the original's four: the model's disc has a slice per stop (scene_wheel_disc.cpp), stop k's at k
+ * stops, and the stop's angle is index * SceneWheel_Step(), as index * pi/2 was. */
 static s32 SceneWheel_Stops()
 {
-    s32 n = LangPack_Count();
+    s32 n = LangPack_WheelCount();
     return n > 0 ? (n < 64 ? n : 64) : 1;
 }
 
@@ -225,14 +225,15 @@ void Scene_Wheel::Update()
                  * game code that reads a config language is given a baked-in language's own (a pack has none: it is
                  * left as it is). DaffyWheel does not read its message's argument. */
                 state = SCENEWHEEL_ST_CONFIRM;
-                s32 number = LangPack_GameLanguageOf(selected);
+                s32 language = LangPack_WheelLanguage(selected); /* the stop's language, of the list */
+                s32 number = LangPack_GameLanguageOf(language);
                 Scenaric_SendToClass(CLASSID_DAFFYWHEEL, MSG_DAFFYWHEEL_SELECT, (void *)(uptr)(number >= 0 ? number : 0));
-                LangPack_ChooseText(selected);
+                LangPack_ChooseText(language);
                 if (number >= 0)
                     g_pProgress->SetLanguage((u8)number);
             }
             Text_SetFont(FONT_GAME);
-            SceneWheel_PrintName(LangPack_Name(selected));
+            SceneWheel_PrintName(LangPack_Name(LangPack_WheelLanguage(selected)));
             Hud_EndBox_stub();
             break;
         case SCENEWHEEL_ST_CONFIRM:

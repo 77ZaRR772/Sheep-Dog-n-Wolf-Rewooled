@@ -321,7 +321,8 @@ void Menus_LoadLevelUi()
     g_uiString1B = Text_GetUiString(UISTR_CUSTOMIZE);
     Menu_CreateNoiseTexture();
     playerLang = g_pProgress->language;
-    switch (playerLang) {
+    /* Rewooled: the byte as the signed number it holds: French, German and Dutch are -1, -2 and -3 (langpack.h) */
+    switch ((s8)playerLang) {
         case GAME_LANG_FRENCH:
             g_uiLangMask = LANGMASK_FRENCH;
             break;
@@ -1126,9 +1127,18 @@ static void PauseMenu_ItemVoiceLanguage(u8 msg, MenuPage *item)
             break;
         case MENU_MSG_DRAW:
             Menu_Printf(item, TEXTALIGN_LEFT, "%s", PauseMenu_RewooledText(RWMENU_VOICE_LANGUAGE));
-            Menu_Printf(item, TEXTALIGN_RIGHT,
-                        g_pauseVoiceLanguage < 0 ? PauseMenu_RewooledText(RWMENU_SAME_AS_TEXT)
-                                                 : LangPack_Name(g_pauseVoiceLanguage));
+            /* "Same as text" for a text language with no voices to speak with (langpack.h: LangPack_OwnVoices) says
+             * so: "(N/A)" after it, Rewooled's own menu text as the rest; a pack made before it had the line, which
+             * has none of it, is given Rewooled's own, as the pack's font draws it */
+            if (g_pauseVoiceLanguage < 0 && !LangPack_OwnVoices(g_pauseTextLanguage)) {
+                const char *na = PauseMenu_RewooledText(RWMENU_NOT_APPLICABLE);
+                if (!*na)
+                    na = LangPack_GameText(RewooledMenu_String(LANGMASK_ENGLISH, RWMENU_NOT_APPLICABLE));
+                Menu_Printf(item, TEXTALIGN_RIGHT, "%s (%s)", PauseMenu_RewooledText(RWMENU_SAME_AS_TEXT), na);
+            } else
+                Menu_Printf(item, TEXTALIGN_RIGHT,
+                            g_pauseVoiceLanguage < 0 ? PauseMenu_RewooledText(RWMENU_SAME_AS_TEXT)
+                                                     : LangPack_Name(g_pauseVoiceLanguage));
             break;
         case MENU_MSG_LEFT:
             g_pauseVoiceLanguage = PauseMenu_StepVoiceLanguage(g_pauseVoiceLanguage, -1);

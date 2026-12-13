@@ -3176,7 +3176,9 @@ void Camera_InitUnderwaterOverlay()
 #define UNDERWATER_SUBTRACT_COLOR 0x002a1c28u
 
 /* set while the camera is under water; Camera_DrawUnderwaterFilter, which the poly batcher calls once the rest of the
- * frame is drawn, draws the filter and clears it */
+ * frame is drawn, draws the filter and clears it. The filter is one triangle twice the screen's size, clipped to it:
+ * a rectangle's two triangles share its diagonal, and with a subtractive blend any pixel on that edge covered twice
+ * is darkened twice, a thin dark line from corner to corner. */
 static s32 g_uwFilterActive = 0;
 
 void Camera_DrawUnderwaterFilter()
@@ -3184,8 +3186,9 @@ void Camera_DrawUnderwaterFilter()
     if (!g_uwFilterActive)
         return;
     g_uwFilterActive = 0;
-    Draw2D_FlatRect_Immediate(g_screen.Draw2D_LayerToZ(g_screenLayerBase + 6), 0, 0, g_pViewFrustum->viewportWidth,
-                              g_pViewFrustum->viewportHeight, RSF_BLEND_SUB, UNDERWATER_SUBTRACT_COLOR);
+    Draw2D_FlatTri_Immediate(g_screen.Draw2D_LayerToZ(g_screenLayerBase + 6), 0, 0,
+                             g_pViewFrustum->viewportWidth * 2.0f, 0, 0, g_pViewFrustum->viewportHeight * 2.0f,
+                             RSF_BLEND_SUB, UNDERWATER_SUBTRACT_COLOR);
 }
 
 void Camera_UpdateUnderwater()

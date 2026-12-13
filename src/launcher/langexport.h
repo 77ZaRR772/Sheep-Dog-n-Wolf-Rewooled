@@ -38,9 +38,10 @@ bool Export_WritePack(s32 lang, const char *outDir, const char *name, bool withV
  * yet): Export_WritePack's text (and voices, withVoices), wheel.png, font/, and with withTextures textures/ with the
  * game's lettered pictures (langexport_lettered.h), each once, as the game's files have them; language.txt last (shown
  * as `name`, its voices its own or the language written from), so the game lists the folder only once it is whole. On
- * a failure the folder it made is removed. False with the reason in error. */
-bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVoices, bool withTextures, char *error,
-                     u32 errorSize);
+ * a failure the folder it made is removed. False with the reason in error. True with note empty, or saying what the
+ * pack was written without: its wheel.png, when the game's files' wheel is laid out as no release's known. */
+bool Export_Language(s32 lang, const char *outDir, const char *name, bool withVoices, bool withTextures, char *note,
+                     u32 noteSize, char *error, u32 errorSize);
 /* a level folder's name as the PC release has it (a pack's text/ uses it): a PlayStation disc's LEV00 is Lvl-00,
  * INTRO is Intro...; a PC release's as it is */
 const char *Export_LevelName(const char *folder);

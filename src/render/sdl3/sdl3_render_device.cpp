@@ -352,8 +352,8 @@ enum {
     PK_ZTEST = 1 << 10,
     PK_ZWRITE = 1 << 11,
     PK_SUBTRACT = 1 << 12, /* the colour is subtracted: destination - source (RSF_BLEND_SUB) */
-    PK_WIREFRAME = 1 << 12,
-    PK_COUNT = 1 << 13,
+    PK_WIREFRAME = 1 << 13,
+    PK_COUNT = 1 << 14,
 };
 
 struct Sdl3PsParams {

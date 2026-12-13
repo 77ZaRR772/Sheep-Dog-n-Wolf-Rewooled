@@ -31,6 +31,7 @@ struct ExportPage {
     std::atomic<bool> running{false};
     bool wrote = false;              /* the worker's result, read once it has stopped */
     char error[1024] = "";
+    char note[1024] = "";            /* what a written pack is without (Export_Language's note) */
     std::string writtenTo;
 };
 
@@ -57,7 +58,8 @@ void Page_Open(const std::string &path)
 void Page_Run(int language, std::string to, std::string name, bool voices, bool textures)
 {
     s_page.wrote =
-        Export_Language(language, to.c_str(), name.c_str(), voices, textures, s_page.error, sizeof(s_page.error));
+        Export_Language(language, to.c_str(), name.c_str(), voices, textures, s_page.note, sizeof(s_page.note),
+                        s_page.error, sizeof(s_page.error));
     s_page.writtenTo = to;
     s_page.running = false;
 }
@@ -68,7 +70,8 @@ void Page_Collect()
     if (s_page.running || !s_page.worker.joinable())
         return;
     s_page.worker.join();
-    s_page.status = s_page.wrote ? "Written to " + s_page.writtenTo : std::string(s_page.error);
+    s_page.status = s_page.wrote ? "Written to " + s_page.writtenTo + (s_page.note[0] ? ".\n" : "") + s_page.note
+                                 : std::string(s_page.error);
     s_page.statusIsError = !s_page.wrote;
 }
 

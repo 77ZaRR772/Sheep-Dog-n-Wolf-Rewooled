@@ -26,6 +26,12 @@
  * no transparent texel on immediate (opaque) ARGB1555 pages, first, as LoadTexturePages expects; the others on blend
  * pages in ARGB4444, as the PC keeps its cut-out images. There is always at least one blend page, as LoadTexturePages
  * also expects.
+ *
+ * The blob shadow (DAV_IDI_IGLOMBR1) is the exception: its texels are dark greys, 0 to 8 of 31, all with the
+ * semi-transparency bit (index 0 is 0x8000, black, not transparent), which the PlayStation subtracts from the ground.
+ * Taken as they are it would be an opaque black square; it becomes what the PC's is, black whose transparency is
+ * 15 - the grey (7 in the middle, f at the edge), on a blend page added after the others, which leaves every other
+ * image where it was.
  */
 #include "psx_dav.h"
 
@@ -36,6 +42,7 @@
 #include <algorithm>
 
 #include "../platform/platform.h"
+#include "scenaric_props.h"
 
 namespace {
 
@@ -72,6 +79,7 @@ struct Image {
     u32 w = 0, h = 0;
     std::vector<u16> texels;
     bool transparent = false;   /* has a transparent texel: goes on a blend page */
+    bool shade = false;         /* the blob shadow: each texel's grey is how much it darkens (Shade4444) */
     u32 x = 0, y = 0, page = 0; /* where it was packed */
 };
 
@@ -96,6 +104,13 @@ u16 To4444(u16 c)
     if (c & 0x8000)
         return 0xf000;
     return (u16)((c >> 11 & 15) << 8 | (c >> 6 & 15) << 4 | (c >> 1 & 15));
+}
+
+/* a shadow texel (a grey, as ToPc1555 leaves it) to black ARGB4444 that darkens as much: transparency 15 - the grey */
+u16 Shade4444(u16 c)
+{
+    u32 grey = std::max({c >> 10 & 31, c >> 5 & 31, c & 31});
+    return (u16)((15 - std::min(grey, 15u)) << 12);
 }
 
 bool Parse(PsxFile &f)
@@ -261,14 +276,6 @@ std::vector<u8> Convert(PsxFile &f)
         keys.push_back(key);
         images.push_back(std::move(im));
     }
-    std::vector<Image *> opaque, cutOut;
-    for (Image &im : images)
-        (im.transparent ? cutOut : opaque).push_back(&im);
-    u32 opaquePages = Pack(opaque);
-    u32 blendPages = std::max(Pack(cutOut), 1u);
-    for (Image *im : cutOut)
-        im->page += opaquePages;
-
     /* the exported lists: id -> materials */
     std::vector<std::pair<u16, std::vector<u32>>> lists;
     {
@@ -286,6 +293,30 @@ std::vector<u8> Convert(PsxFile &f)
             lists.push_back({id, mats});
         }
     }
+
+    std::vector<Image *> shades;
+    for (auto &l : lists)
+        if (l.first == DAV_IDI_IGLOMBR1)
+            for (u32 m : l.second)
+                if (!images[rectOf[m]].shade) {
+                    images[rectOf[m]].shade = true;
+                    shades.push_back(&images[rectOf[m]]);
+                }
+
+    std::vector<Image *> opaque, cutOut;
+    for (Image &im : images)
+        (im.transparent ? cutOut : opaque).push_back(&im);
+    u32 opaquePages = Pack(opaque);
+    u32 blendPages = std::max(Pack(cutOut), 1u);
+    for (Image *im : cutOut)
+        im->page += opaquePages;
+    /* the shadow, packed with the opaque images first so that every other image keeps its place (the retexture-psx
+     * pages were made from that layout), is moved to blend pages of its own after the others; its old place is left
+     * empty */
+    u32 shadePages = Pack(shades);
+    for (Image *im : shades)
+        im->page += opaquePages + blendPages;
+    blendPages += shadePages;
 
     Writer w;
     w.b.insert(w.b.end(), {'V', 'D', 'X', '7'});
@@ -332,18 +363,21 @@ std::vector<u8> Convert(PsxFile &f)
     std::vector<u16> texels(PAGE * PAGE);
     for (u32 p = 0; p < opaquePages + blendPages; p++) {
         bool blend = p >= opaquePages;
-        std::fill(texels.begin(), texels.end(), (u16)0x8000);
+        std::fill(texels.begin(), texels.end(), blend ? To4444(0x8000) : (u16)0x8000);
         for (Image &im : images)
             if (im.page == p)
                 for (u32 y = 0; y < im.h; y++)
-                    std::copy_n(&im.texels[y * im.w], im.w, &texels[(im.y + y) * PAGE + im.x]);
+                    for (u32 x = 0; x < im.w; x++) {
+                        u16 t = im.texels[y * im.w + x];
+                        texels[(im.y + y) * PAGE + im.x + x] = !blend ? t : im.shade ? Shade4444(t) : To4444(t);
+                    }
         w.U16(0);
         w.U16(PAGE);
         w.U16(0);
         w.U16(PAGE);
         w.U16(blend ? FMT_BLEND_4444 : FMT_OPAQUE_1555);
         for (u16 t : texels)
-            w.U16(blend ? To4444(t) : t);
+            w.U16(t);
     }
     w.b.insert(w.b.end(), {'E', 'N', 'D', ' '});
     Platform_Log("PsxDav: %u materials as %u images, on %u opaque and %u cut-out pages", nMat,

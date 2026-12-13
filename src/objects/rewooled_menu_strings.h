@@ -16,7 +16,8 @@ enum RewooledMenuString {
     RWMENU_VOICE_LANGUAGE,
     RWMENU_SAME_AS_TEXT,
     RWMENU_TEXT_LANGUAGE_SAVED,
-    RWMENU_COUNT = RWMENU_TEXT_LANGUAGE_SAVED /* the last index */
+    RWMENU_NOT_APPLICABLE, /* after "Same as text" where the text language has no voices to speak with */
+    RWMENU_COUNT = RWMENU_NOT_APPLICABLE /* the last index */
 };
 
 /* string `index` (1..RWMENU_COUNT) of the game's language with GREET_txt.BSM language bit `langMask` (LANGMASK_*), in

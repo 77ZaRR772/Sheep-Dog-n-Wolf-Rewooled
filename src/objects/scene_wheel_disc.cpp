@@ -1,20 +1,24 @@
 /*
  * Rewooled: the language wheel's disc cut into a slice per language (langpack.h), in the wheel model itself.
  *
- * The model (ALANGUE1) is a twelve-sided disc on joint 1: a coloured rim and, on its front face, four pictures, each a
- * fan of triangles from the disc's centre, language k's at k quarter turns (English, Portuguese, Spanish, Italian, the
- * original wheel's order). When the Wheel level is loaded, the model's mesh is rebuilt: its four picture fans give way
- * to N slices, one per language (langpack.h), language k's centred at k Nths of a turn, so that the wheel code's
- * index * (2 pi / N) brings it to the front as index * pi/2 did; the rim and everything else stay as they are. A
- * slice's outer edge runs from the rim at its one side, through every corner of the rim between, to the rim at its
- * other side, so the slices cover the front face exactly. Being the model's own triangles, the slices are
- * drawn wherever the model is: the wheel, its reflection on the floor.
+ * The model (ALANGUE1) is a twelve-sided disc on joint 1: a coloured rim and, on its front face, the release's
+ * languages' pictures, each a fan of triangles from the disc's centre: four of a quarter turn each on most releases
+ * (this program's: English, Portuguese, Spanish, Italian, language k's at k quarter turns), three of a third of a turn
+ * on the European PC release with French, German and Dutch voices, six on the PAL PlayStation's. When the Wheel level
+ * is loaded, the model's mesh is rebuilt: its picture fans give way
+ * to N slices, one per stop of the wheel (langpack.h: LangPack_WheelCount), stop k's centred at k Nths of a turn, so
+ * that the wheel code's index * (2 pi / N) brings it to the front as index * pi/2 did; the rim and everything else
+ * stay as they are. A slice's outer edge runs from the rim at its one side, through every corner of the rim between,
+ * to the rim at its other side, so the slices cover the front face exactly. Being the model's own triangles, the
+ * slices are drawn wherever the model is: the wheel, its reflection on the floor.
  *
  * Everything is read from the model as loaded: the front face's plane, its rim, and each picture's texture page,
- * colour and texture coordinates by angle. A slice shows its language's picture: a pack's wheel.png (a page of the
- * batcher's of its own, polybatcher.h); else the game's own for the four the disc has (the game's own languages);
- * else the save screen's empty-slot sheep icon on a plain slice, in the disc's own colour (its rim's). A picture is cropped to the middle of its slice when the
- * slice is narrower than a quarter turn, and stretched across it when wider.
+ * colour and texture coordinates by angle. Which language a picture is of is known by which picture of the level's
+ * page file it is (kWheelLayouts: each release's wheel pictures, by their entry there). A slice shows its language's
+ * picture: a pack's wheel.png (a page of the batcher's of its own, polybatcher.h); else the game's own, for a game
+ * language the disc has a picture of; else the save screen's empty-slot sheep icon on a plain slice, in the disc's
+ * own colour (its rim's), with a darker divider where two such slices meet. A picture is cropped to the middle of
+ * its slice when the slice is narrower than the picture is on the model, and stretched across it when wider.
  */
 #include "sdw_types.h"
 #include "sdw_enums.h"
@@ -112,22 +116,25 @@ float WrapAngle(float a)
     return a;
 }
 
-/* one of the model's four pictures: its page and colour, its centre's texture coordinates and its rim's, by angle from
- * the picture's middle */
+/* one of the model's pictures: its page and colour, its centre's texture coordinates and its rim's, by angle from
+ * the picture's middle; half the angle it spans on the model; and the language it is of, by its .MLT block (-1: not
+ * known) */
 struct Picture {
     bool found = false;
     u32 page = 0;
     u32 color = 0x808080;
     float apexU = 0, apexV = 0;
     s32 rimCount = 0;
-    float rimAngle[8], rimU[8], rimV[8];
+    float rimAngle[16], rimU[16], rimV[16];
+    float half = kQuarter / 2;
+    s32 block = -1;
 
     void Add(float angle, float u, float v)
     {
         for (s32 i = 0; i < rimCount; i++)
             if (Abs(rimAngle[i] - angle) < 0.001f)
                 return;
-        if (rimCount == 8)
+        if (rimCount == 16)
             return;
         s32 at = rimCount++;
         while (at > 0 && rimAngle[at - 1] > angle) {
@@ -171,7 +178,8 @@ struct Disc {
     float frontZ = 0, outward = 1;
     s32 rimCount = 0;
     float rimAngle[64], rimRadius[64];
-    Picture pictures[4];
+    Picture pictures[8]; /* the model's, in the order its faces have them */
+    s32 pictureCount = 0;
     float winding = 1; /* the sign of a front-face triangle's (b - a) x (c - a), as the model has its pictures */
 };
 
@@ -197,6 +205,22 @@ float RimRadiusAt(const Disc &d, float a)
     return d.rimRadius[0];
 }
 
+/* the releases' wheels: the Wheel level's page file's pictures of the languages, each release's of a size and at
+ * entries of its own, by the language's .MLT block (the same languages in every release: 0 French, 1 English,
+ * 2 Spanish, 3 Italian, 4 German, 5 Dutch, 6 Brazilian Portuguese); -1: the wheel has no picture of it. (The same
+ * table: the launcher's Language Export's, src/launcher/langexport.cpp.) */
+struct WheelLayout {
+    u16 w, h;
+    s8 entryOfBlock[7];
+};
+const WheelLayout kWheelLayouts[] = {
+    {180, 124, {-1, 46, 47, 48, -1, -1, 49}}, /* PC PAL: English, Spanish, Italian, Brazilian */
+    {228, 128, {47, -1, -1, -1, 46, 48, -1}}, /* PC PAL: German, French, Dutch */
+    {128, 128, {47, 46, 49, -1, -1, -1, 48}}, /* PC NTSC: English, French, Brazilian, Spanish */
+    {128, 128, {43, 41, 42, 45, 40, 44, -1}}, /* PS1 PAL: German, English, Spanish, French, Dutch, Italian */
+    {128, 128, {60, 59, 62, -1, -1, -1, 61}}, /* PS1 NTSC: English, French, Brazilian, Spanish */
+};
+
 /* the mesh this file last rebuilt, and its vertex count then: the wheel is rebuilt once a load */
 Mesh *s_rebuilt = 0;
 u32 s_rebuiltVertices = 0;
@@ -207,7 +231,7 @@ void SceneWheel_BuildDisc(Instance *wheel)
 {
     Model *model = wheel->inst_model;
     Mesh *mesh = model ? (Mesh *)Texture_FindByResource(model) : 0;
-    s32 languages = LangPack_Count();
+    s32 languages = LangPack_WheelCount(); /* the wheel's stops, a slice each */
     if (!mesh || model->nbJoints < 2 || !mesh->vbPositions || !mesh->faces || languages <= 0)
         return;
     if (mesh == s_rebuilt && mesh->vertexCount == s_rebuiltVertices)
@@ -267,44 +291,125 @@ void SceneWheel_BuildDisc(Instance *wheel)
         return;
     }
 
-    /* the pictures: the front face's textured triangles, each the quarter turn its middle is in */
+    /* the pictures: the front face's textured triangles, each picture a fan from the centre: the faces of one page and
+     * one centre texel are one picture, whatever turn of the disc it spans */
     bool *picture = new bool[mesh->faceCount];
+    s32 *pictureOf = new s32[mesh->faceCount];
     u32 pictureFaces = 0;
+    float sumX[8] = {0}, sumY[8] = {0}, sumU[8] = {0}, sumV[8] = {0};
+    u32 corners[8] = {0};
     for (u32 f = 0; f < mesh->faceCount; f++) {
         RenderPoly &face = mesh->faces[f];
         u32 type = face.type & ~RPOLY_F_8000;
         const u32 *idx = face.poly.idx;
         picture[f] = false;
+        pictureOf[f] = -1;
         if (type < RPOLY_TEXTURED_BASE || idx[0] >= discVertices || idx[1] >= discVertices || idx[2] >= discVertices)
             continue;
-        float cx = 0, cy = 0;
         bool front = true;
-        for (u32 k = 0; k < 3; k++) {
+        for (u32 k = 0; k < 3; k++)
             front &= Abs(old[idx[k]].z - d.frontZ) <= flat;
-            cx += old[idx[k]].x;
-            cy += old[idx[k]].y;
-        }
         if (!front)
             continue;
         picture[f] = true;
         pictureFaces++;
-        s32 quarter = ((s32)floor((float)atan2(cy, cx) / kQuarter + 0.5f) + 4) % 4;
-        Picture &p = d.pictures[quarter];
         const TexVertex *tv = (const TexVertex *)face.verts;
-        p.found = true;
-        p.page = type - RPOLY_TEXTURED_BASE;
-        p.color = tv[0].color;
+        s32 apex = -1;
         for (u32 k = 0; k < 3; k++) {
             const Point &v = old[idx[k]];
-            if ((float)sqrt(v.x * v.x + v.y * v.y) < 0.25f * maxRadius) {
-                p.apexU = tv[k].u;
-                p.apexV = tv[k].v;
-            } else
-                p.Add(WrapAngle((float)atan2(v.y, v.x) - quarter * kQuarter), tv[k].u, tv[k].v);
+            if ((float)sqrt(v.x * v.x + v.y * v.y) < 0.25f * maxRadius)
+                apex = (s32)k;
         }
         const Point &a = old[idx[0]], &b = old[idx[1]], &c = old[idx[2]];
         d.winding = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) >= 0 ? 1.0f : -1.0f;
+        if (apex < 0)
+            continue; /* not of a fan: no picture's (none of the releases' wheels has one) */
+        s32 at = -1;
+        for (s32 i = 0; i < d.pictureCount; i++)
+            if (d.pictures[i].page == type - RPOLY_TEXTURED_BASE && Abs(d.pictures[i].apexU - tv[apex].u) < 1e-4f &&
+                Abs(d.pictures[i].apexV - tv[apex].v) < 1e-4f)
+                at = i;
+        if (at < 0) {
+            if (d.pictureCount == 8)
+                continue;
+            at = d.pictureCount++;
+            Picture &p = d.pictures[at];
+            p.found = true;
+            p.page = type - RPOLY_TEXTURED_BASE;
+            p.color = tv[0].color;
+            p.apexU = tv[apex].u;
+            p.apexV = tv[apex].v;
+        }
+        pictureOf[f] = at;
+        for (u32 k = 0; k < 3; k++) {
+            if ((s32)k != apex) {
+                sumX[at] += old[idx[k]].x;
+                sumY[at] += old[idx[k]].y;
+            }
+            sumU[at] += tv[k].u;
+            sumV[at] += tv[k].v;
+            corners[at]++;
+        }
     }
+    /* each picture's rim, by angle from its middle, and the angle it spans */
+    for (s32 i = 0; i < d.pictureCount; i++) {
+        Picture &p = d.pictures[i];
+        float towards = (float)atan2(sumY[i], sumX[i]); /* about its middle: the sum of its rim's corners */
+        for (u32 f = 0; f < mesh->faceCount; f++) {
+            if (pictureOf[f] != i)
+                continue;
+            const u32 *idx = mesh->faces[f].poly.idx;
+            const TexVertex *tv = (const TexVertex *)mesh->faces[f].verts;
+            for (u32 k = 0; k < 3; k++) {
+                const Point &v = old[idx[k]];
+                if ((float)sqrt(v.x * v.x + v.y * v.y) >= 0.25f * maxRadius)
+                    p.Add(WrapAngle((float)atan2(v.y, v.x) - towards), tv[k].u, tv[k].v);
+            }
+        }
+        if (p.rimCount < 2) {
+            p.found = false;
+            continue;
+        }
+        float middle = (p.rimAngle[0] + p.rimAngle[p.rimCount - 1]) / 2;
+        p.half = (p.rimAngle[p.rimCount - 1] - p.rimAngle[0]) / 2;
+        for (s32 k = 0; k < p.rimCount; k++)
+            p.rimAngle[k] -= middle;
+    }
+    /* the language each is of: the release's wheel is the layout every picture of the model is a picture of (the page
+     * file's entry whose rectangle, of the layout's size, the picture's texels are in) */
+    const DavDirectory *dir = g_pDav && g_pDav->header ? (const DavDirectory *)g_pDav->header->dir : 0;
+    s32 known = 0;
+    for (const WheelLayout &layout : kWheelLayouts) {
+        s32 blockOf[8];
+        bool all = dir && d.pictureCount > 0;
+        for (s32 i = 0; all && i < d.pictureCount; i++) {
+            const Picture &p = d.pictures[i];
+            float u = sumU[i] / corners[i] * 256.0f, v = sumV[i] / corners[i] * 256.0f; /* its middle, in texels */
+            blockOf[i] = -1;
+            if (!p.found)
+                continue; /* not a picture after all: no language's */
+            for (s32 block = 0; block < 7; block++) {
+                s32 entry = layout.entryOfBlock[block];
+                if (entry < 0 || entry >= dir->indexCount || dir->indices[entry] >= dir->bitmapCount)
+                    continue;
+                DavBitmapRec *rec = &dir->bitmaps[dir->indices[entry]];
+                if (rec->width == layout.w && rec->height == layout.h && TexAtlas_GetPage(rec) == p.page &&
+                    u >= rec->u && u <= rec->u + rec->width && v >= rec->v && v <= rec->v + rec->height)
+                    blockOf[i] = block;
+            }
+            all = blockOf[i] >= 0;
+        }
+        if (!all)
+            continue;
+        for (s32 i = 0; i < d.pictureCount; i++)
+            d.pictures[i].block = blockOf[i];
+        known = d.pictureCount;
+        break;
+    }
+    if (!known && d.pictureCount)
+        Platform_Log("Language wheel: the model's %d pictures are those of no release's wheel known: the game's languages "
+                     "have none of them",
+                     (int)d.pictureCount);
 
     /* a plain slice's colour: the disc's own, its untextured faces' (the rim's), the most of them */
     u32 plain = 0x808080, plainFaces = 0;
@@ -326,7 +431,10 @@ void SceneWheel_BuildDisc(Instance *wheel)
     }
 
     /* a pack's picture is mapped as the disc's first, in 0..1 of the picture (and drawn in its colour) */
-    Picture shape = d.pictures[0];
+    Picture shape;
+    for (s32 i = d.pictureCount - 1; i >= 0; i--)
+        if (d.pictures[i].found)
+            shape = d.pictures[i];
     if (shape.found) {
         float u0 = shape.apexU, u1 = u0, v0 = shape.apexV, v1 = v0;
         for (s32 i = 0; i < shape.rimCount; i++) {
@@ -349,6 +457,7 @@ void SceneWheel_BuildDisc(Instance *wheel)
         shape.Add(-kQuarter / 6, 0.32f, 1);
         shape.Add(kQuarter / 6, 0.68f, 1);
         shape.Add(kQuarter / 2, 1, 0.73f);
+        shape.half = kQuarter / 2;
         shape.color = 0x808080;
     }
 
@@ -372,19 +481,27 @@ void SceneWheel_BuildDisc(Instance *wheel)
     s32 packPictures = 0, icons = 0;
     for (s32 s = 0; s < slices; s++) {
         /* a pack's own picture (wheel.png), else the disc's of the game's own language */
-        const char *png = LangPack_WheelPicture(s);
-        s32 slot = LangPack_WheelSlot(s);
+        s32 language = LangPack_WheelLanguage(s);
+        const char *png = LangPack_WheelPicture(language);
+        s32 block = LangPack_TextBlock(language);
         pictures[s] = 0;
         pages[s] = png && *png ? PolyBatcher_AddImagePage(png, 0) : -1;
         if (pages[s] >= 0) {
             pictures[s] = &shape;
             packPictures++;
-        } else if (slot >= 0 && slot < 4 && d.pictures[slot].found) {
-            pictures[s] = &d.pictures[slot];
-            pages[s] = (s32)pictures[s]->page;
+        } else if (block >= 0) {
+            for (s32 i = 0; i < d.pictureCount; i++)
+                if (d.pictures[i].found && d.pictures[i].block == block) {
+                    pictures[s] = &d.pictures[i];
+                    pages[s] = (s32)pictures[s]->page;
+                }
         }
         icons += !pictures[s] && icon;
     }
+    /* a divider wherever two plain slices meet, so that each is seen as a slice of its own */
+    s32 dividers = 0;
+    for (s32 s = 0; s < slices && slices > 1; s++)
+        dividers += !pictures[s] && !pictures[(s + 1) % slices];
 
     /* each slice's outer edge, by angle from its middle: its one side, the rim's corners between in order, its other */
     float step = 2 * kPi / slices, half = step / 2;
@@ -416,8 +533,9 @@ void SceneWheel_BuildDisc(Instance *wheel)
         rimTotal += (u32)n;
     }
 
-    /* the new vertices, after the disc's: the centre; per slice its outer edge; per icon its four corners */
-    u32 added = 1 + rimTotal + (u32)icons * 4;
+    /* the new vertices, after the disc's: the centre; per slice its outer edge; per icon its four corners; then the
+     * dividers' (their centre, and per divider its two ends on the rim) */
+    u32 added = 1 + rimTotal + (u32)icons * 4 + (dividers ? 1 + (u32)dividers * 2 : 0);
     Point *fresh = new Point[added];
     u32 at = 0;
     fresh[at++] = {0, 0, d.frontZ};
@@ -447,6 +565,21 @@ void SceneWheel_BuildDisc(Instance *wheel)
             fresh[at++] = {dx * bottom + tx * width / 2, dy * bottom + ty * width / 2, z};
         }
     }
+    /* a divider: a thin spoke from the centre to the rim along the side two plain slices share, just in front of them
+     * (as the icons are); narrower where the slices are */
+    s32 firstDivider = (s32)at;
+    if (dividers) {
+        float spread = Min(0.026f, half * 0.25f);
+        fresh[at++] = {0, 0, d.frontZ + lift};
+        for (s32 s = 0; s < slices; s++) {
+            if (pictures[s] || pictures[(s + 1) % slices])
+                continue;
+            for (s32 side = -1; side <= 1; side += 2) {
+                float a = s * step + half + side * spread, r = RimRadiusAt(d, a);
+                fresh[at++] = {(float)cos(a) * r, (float)sin(a) * r, d.frontZ + lift};
+            }
+        }
+    }
 
     /* the new vertex buffers: the disc's vertices, the new ones, then the other joints' (their indices moved on) */
     u32 newCount = oldCount + added;
@@ -471,6 +604,7 @@ void SceneWheel_BuildDisc(Instance *wheel)
         delete[] old;
         delete[] fresh;
         delete[] picture;
+        delete[] pictureOf;
         delete[] pictures;
         delete[] pages;
         delete[] firstRim;
@@ -492,7 +626,7 @@ void SceneWheel_BuildDisc(Instance *wheel)
     auto moved = [&](u32 index) { return index < discVertices ? index : index + added; };
 
     /* the new faces: the model's, but its pictures; then the slices' */
-    u32 sliceFaces = rimTotal - (u32)slices + (u32)icons * 2;
+    u32 sliceFaces = rimTotal - (u32)slices + (u32)icons * 2 + (u32)dividers;
     u32 newFaceCount = mesh->faceCount - pictureFaces + sliceFaces;
     RenderPoly *faces = new RenderPoly[newFaceCount];
     u32 nf = 0;
@@ -518,7 +652,8 @@ void SceneWheel_BuildDisc(Instance *wheel)
     };
     for (s32 s = 0; s < slices; s++) {
         /* a picture narrower than its slice is stretched across it; one wider is cropped to its middle */
-        float scale = half > kQuarter / 2 ? (kQuarter / 2) / half : 1.0f;
+        float spans = pictures[s] ? pictures[s]->half : half;
+        float scale = half > spans ? spans / half : 1.0f;
         const float *e = edge + (size_t)s * (d.rimCount + 2);
         for (s32 k = 0; k + 1 < rimPoints[s]; k++) {
             u32 b = (u32)firstRim[s] + k, c = b + 1;
@@ -572,6 +707,17 @@ void SceneWheel_BuildDisc(Instance *wheel)
             }
         }
     }
+    /* the dividers, in the plain slices' colour at half its brightness */
+    for (s32 k = 0; k < dividers; k++) {
+        u32 q = (u32)firstDivider, dark = (plain & 0xff000000) | ((plain >> 1) & 0x7f7f7f);
+        RenderPoly &face = triangle(q, q + 1 + 2 * (u32)k, q + 2 + 2 * (u32)k);
+        FlatVertex *v = (FlatVertex *)face.verts;
+        for (s32 i = 0; i < 3; i++) {
+            v[i].color = dark;
+            v[i].specular = 0xff000000;
+        }
+        face.type = RPOLY_OPAQUE;
+    }
 
     /* in place of the model's */
     mesh->vbPositions->Release();
@@ -586,15 +732,16 @@ void SceneWheel_BuildDisc(Instance *wheel)
     s_rebuilt = mesh;
     s_rebuiltVertices = newCount;
 
-    s32 found = 0;
-    for (const Picture &p : d.pictures)
-        found += p.found;
-    Platform_Log("Language wheel: %d slices on the model's disc (%d rim corners, %d of its pictures, %d packs' pictures, "
-                 "%d with the empty-slot icon)",
-                 slices, d.rimCount, found, packPictures, icons);
+    s32 own = 0;
+    for (s32 i = 0; i < slices; i++)
+        own += pictures[i] && pictures[i] != &shape;
+    Platform_Log("Language wheel: %d slices on the model's disc (%d rim corners; the model's %d pictures, %d of them known "
+                 "languages'; %d slices with the model's pictures, %d with packs', %d with the empty-slot icon)",
+                 slices, d.rimCount, (int)d.pictureCount, known, own, packPictures, icons);
     delete[] old;
     delete[] fresh;
     delete[] picture;
+    delete[] pictureOf;
     delete[] pictures;
     delete[] pages;
     delete[] firstRim;

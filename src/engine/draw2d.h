@@ -35,6 +35,8 @@ extern char g_voiceDir[];
 void Draw2D_FlatRect(float z, float x0, float y0, float x1, float y1, u32 color, u8 blendMode);
 void Draw2D_FlatRect_Immediate(float z, float x0, float y0, float x1, float y1, u32 renderFlags,
                                u32 color);
+void Draw2D_FlatTri_Immediate(float z, float x0, float y0, float x1, float y1, float x2, float y2, u32 renderFlags,
+                              u32 color);
 void Draw2D_FlatTri(float z, float x0, float y0, float x1, float y1, float x2, float y2, u32 color,
                     u8 blendMode);
 void Draw2D_GouraudRect(float z, float x0, float y0, float x1, float y1, u32 cTL, u32 cBL, u32 cTR, u32 cBR,
